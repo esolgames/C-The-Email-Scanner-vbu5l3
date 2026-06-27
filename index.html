@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Pizza Delivery Route</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0b1329; /* Deep space navy */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* --- Interactive Vector Town Map Layout --- */
+        .map-board {
+            background-color: #020617; /* Slate-950 */
+            position: relative;
+            background-image: 
+                radial-gradient(rgba(148, 163, 184, 0.05) 1.5px, transparent 1.5px);
+            background-size: 20px 20px;
+            overflow: hidden;
+        }
+
+        /* Intersecting Roads */
+        .road-vertical {
+            position: absolute;
+            left: 33%;
+            top: 0;
+            bottom: 0;
+            width: 50px;
+            background-color: #1e293b;
+            border-left: 2px dashed #475569;
+            border-right: 2px dashed #475569;
+            z-index: 5;
+        }
+
+        .road-horizontal {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            height: 50px;
+            transform: translateY(-50%);
+            background-color: #1e293b;
+            border-top: 2px dashed #475569;
+            border-bottom: 2px dashed #475569;
+            z-index: 5;
+        }
+
+        /* Lane Dividers */
+        .road-divider-v {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 0;
+            border-left: 2px dashed #94a3b8;
+            transform: translateX(-50%);
+            z-index: 6;
+        }
+
+        .road-divider-h {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 0;
+            border-top: 2px dashed #94a3b8;
+            transform: translateY(-50%);
+            z-index: 6;
+        }
+
+        /* Street Labels */
+        .street-label {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.65rem;
+            color: #94a3b8;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Interactive Buildings (Tap Targets) */
+        .building-box {
+            position: absolute;
+            background-color: #1e293b;
+            border: 3px solid #334155;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.5);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        .building-box:active:not(.correct-match) {
+            transform: scale(0.95);
+        }
+
+        /* States of target completion */
+        .active-building-glow {
+            border-color: #38bdf8 !important; /* sky-400 */
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.4), inset 0 0 8px rgba(56, 189, 248, 0.2);
+        }
+
+        .correct-match {
+            border-color: #10b981 !important; /* emerald-500 */
+            background-color: #064e3b !important; /* deep emerald */
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.6) !important;
+            pointer-events: none;
+        }
+
+        /* --- Delivery Moped (The Scooter) --- */
+        #scooter {
+            position: absolute;
+            width: 32px;
+            height: 32px;
+            left: 33%; /* Center of Elm Street */
+            top: 50%;  /* Center of Front Street */
+            transform: translate(-50%, -50%);
+            z-index: 25;
+            transition: top 1.2s cubic-bezier(0.25, 1, 0.5, 1), left 1.2s cubic-bezier(0.25, 1, 0.5, 1), transform 0.4s ease;
+            pointer-events: none;
+        }
+
+        /* --- Animations & Warnings --- */
+
+        /* Pulsing hint for key prepositions */
+        @keyframes prepPulse {
+            0%, 100% { color: #fbbf24; text-shadow: 0 0 10px rgba(251, 191, 36, 0.8); }
+            50% { color: #fef08a; text-shadow: none; }
+        }
+        .prep-warning {
+            animation: prepPulse 0.5s infinite;
+            font-weight: 800;
+        }
+
+        /* Screen Shake on Errors */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* Starburst Spark particles on arrival */
+        .spark {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0;
+        }
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Audio feedback EQ bars */
+        .audio-bar {
+            width: 3px;
+            background-color: currentColor;
+            border-radius: 2px;
+            transform-origin: bottom;
+            transform: scaleY(0.2);
+            transition: transform 0.1s;
+        }
+        @keyframes bar-play {
+            0% { transform: scaleY(0.2); }
+            50% { transform: scaleY(1); }
+            100% { transform: scaleY(0.2); }
+        }
+        .playing .audio-bar { animation: bar-play 0.5s infinite; }
+        .playing .audio-bar:nth-child(1) { animation-duration: 0.4s; }
+        .playing .audio-bar:nth-child(2) { animation-duration: 0.7s; animation-delay: 0.1s; }
+        .playing .audio-bar:nth-child(3) { animation-duration: 0.5s; animation-delay: 0.2s; }
+        .playing .audio-bar:nth-child(4) { animation-duration: 0.6s; animation-delay: 0.1s; }
+
+    </style>
+</head>
+<body class="p-0 flex flex-col justify-between">
+
+    <!-- Header HUD -->
+    <header class="bg-slate-900 px-5 py-4 flex justify-between items-center shrink-0 z-30 border-b border-slate-800">
+        <div class="flex items-center gap-2.5 text-sky-400">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            <h1 class="font-display font-bold tracking-wider text-sm sm:text-base uppercase text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-indigo-400">Pizza Dispatcher</h1>
+        </div>
+        <div class="bg-slate-800 border border-slate-700 text-sky-400 text-xs px-3 py-1.5 rounded-full font-terminal font-bold shadow-inner" id="progress-tracker">
+            ORDER 1/6
+        </div>
+    </header>
+
+    <!-- Interactive Town Map (Top Half) -->
+    <main class="flex-1 w-full relative map-board" id="map-board">
+        
+        <!-- Intersecting Roads -->
+        <div class="road-vertical">
+            <div class="road-divider-v"></div>
+            <!-- Elm Street Labels -->
+            <span class="street-label absolute top-4 left-2 transform rotate-90 origin-left">Elm St.</span>
+            <span class="street-label absolute bottom-12 left-2 transform rotate-90 origin-left">Elm St.</span>
+        </div>
+
+        <div class="road-horizontal">
+            <div class="road-divider-h"></div>
+            <!-- Front Street Labels -->
+            <span class="street-label absolute left-4 top-1">Front St.</span>
+            <span class="street-label absolute right-16 top-1">Front St.</span>
+        </div>
+
+        <!-- Central Pizza Depot (Scooter Hub) -->
+        <div class="absolute left-[33%] top-[50%] -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-amber-500 rounded-full border-2 border-white flex items-center justify-center text-xs shadow-lg z-10 font-bold">
+            🍕
+        </div>
+
+        <!-- Interactive Moped Scooter -->
+        <div id="scooter">
+            <div class="absolute inset-0 bg-sky-400/25 rounded-full blur-sm animate-pulse"></div>
+            <div class="text-2xl relative z-10 text-center transition-transform duration-300" id="scooter-emoji">🛵</div>
+        </div>
+
+        <!-- --- BUILDINGS (Sourced from Page 63 Map 2) --- -->
+        
+        <!-- Top Left: Laundromat -->
+        <div id="build-laundromat" class="building-box w-[25%] h-[16%] left-[4%] top-[10%] p-2 flex flex-col items-center justify-center text-center" data-key="laundromat">
+            <span class="text-2xl sm:text-3xl">🧺</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">Laundromat</span>
+        </div>
+
+        <!-- Top Middle: School -->
+        <div id="build-school" class="building-box w-[22%] h-[16%] left-[46%] top-[10%] p-2 flex flex-col items-center justify-center text-center" data-key="school">
+            <span class="text-2xl sm:text-3xl">🏫</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">School</span>
+        </div>
+
+        <!-- Top Middle-Right: Pharmacy -->
+        <div id="build-pharmacy" class="building-box w-[22%] h-[16%] left-[72%] top-[10%] p-2 flex flex-col items-center justify-center text-center" data-key="pharmacy">
+            <span class="text-2xl sm:text-3xl">💊</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">Pharmacy</span>
+        </div>
+
+        <!-- Bottom Left: Police Station -->
+        <div id="build-police" class="building-box w-[25%] h-[16%] left-[4%] top-[74%] p-2 flex flex-col items-center justify-center text-center" data-key="police station">
+            <span class="text-2xl sm:text-3xl">👮</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">Police Stn.</span>
+        </div>
+
+        <!-- Bottom Middle-Left: Library -->
+        <div id="build-library" class="building-box w-[18%] h-[16%] left-[46%] top-[74%] p-2 flex flex-col items-center justify-center text-center" data-key="library">
+            <span class="text-2xl sm:text-3xl">🏛️</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">Library</span>
+        </div>
+
+        <!-- Bottom Middle: Supermarket -->
+        <div id="build-supermarket" class="building-box w-[18%] h-[16%] left-[66%] top-[74%] p-2 flex flex-col items-center justify-center text-center" data-key="supermarket">
+            <span class="text-2xl sm:text-3xl">🛒</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">Supermkt.</span>
+        </div>
+
+        <!-- Bottom Right: Bank -->
+        <div id="build-bank" class="building-box w-[14%] h-[16%] left-[86%] top-[74%] p-1 flex flex-col items-center justify-center text-center" data-key="bank">
+            <span class="text-xl sm:text-2xl">🏦</span>
+            <span class="text-[8px] font-terminal text-slate-400 uppercase tracking-wider block font-bold leading-none mt-1">Bank</span>
+        </div>
+
+        <!-- Particles Layer -->
+        <div id="particles-layer" class="absolute inset-0 pointer-events-none z-50"></div>
+
+    </main>
+
+    <!-- Console Dashboard (Bottom Half) -->
+    <footer class="bg-slate-900 border-t-4 border-slate-800 p-4 sm:p-5 shrink-0 z-20 pb-safe">
+        
+        <!-- Target Directive -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 mb-4 text-center relative overflow-hidden shadow-inner flex items-center justify-between">
+            <div class="absolute left-0 top-0 w-1 h-full bg-sky-500" id="prompt-bar"></div>
+            
+            <div class="text-left flex-1 pr-4">
+                <span class="text-[10px] font-terminal text-sky-400 uppercase tracking-widest block mb-0.5" id="hud-status-label">Delivery Coordinates</span>
+                <p id="hud-prompt" class="text-base sm:text-lg font-bold text-slate-100 leading-snug">
+                    "Analyzing active order ticket..."
+                </p>
+            </div>
+
+            <!-- Speak Voice Trigger -->
+            <button id="btn-replay" class="w-11 h-11 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center justify-center shrink-0 shadow active:scale-95 transition-transform" disabled>
+                <svg class="w-6 h-6 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+            </button>
+        </div>
+
+        <!-- Instruction hint -->
+        <p id="instruction-hint" class="text-center text-xs font-bold text-slate-500 uppercase tracking-widest animate-pulse h-4 shrink-0">
+            Tap the target building on the map above
+        </p>
+
+    </footer>
+
+    <!-- Completion Modal -->
+    <div id="end-overlay" class="fixed inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 backdrop-blur-sm text-center">
+        <div class="text-center max-w-sm w-full">
+            <div class="text-7xl mb-6">🛵🍕</div>
+            <h2 class="font-display text-3xl font-bold text-sky-400 mb-2 tracking-widest uppercase">Grid Fully Served!</h2>
+            <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed">
+                Excellent navigation! You successfully mapped the spatial prepositions, tracked all landmarks, and fulfilled every order perfectly.
+            </p>
+            <button onclick="location.reload()" class="w-full font-display px-8 py-4 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xl rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 tracking-widest">
+                Start Next Shift
+            </button>
+        </div>
+    </div>
+
+    <!-- Start Overlay Screen -->
+    <div id="start-overlay" class="fixed inset-0 bg-slate-950/95 z-50 flex flex-col items-center justify-center p-6 backdrop-blur-sm text-center">
+        <div class="text-6xl mb-6">🛵🏠</div>
+        <h1 class="font-display text-3xl font-bold text-sky-400 mb-4 tracking-widest uppercase">Pizza Delivery Route</h1>
+        <p class="text-slate-400 text-sm font-medium leading-relaxed mb-8 max-w-xs">
+            Review the spatial descriptions for each destination. Tap the correct building on the map. Watch your prepositions: <span class="text-sky-400 font-bold">across from</span>, <span class="text-sky-400 font-bold">between</span>, <span class="text-sky-400 font-bold">next to</span>, and <span class="text-sky-400 font-bold">on</span>!
+        </p>
+        <button id="btn-start" class="w-full max-w-[250px] bg-sky-600 hover:bg-sky-500 text-white font-display font-bold py-4 rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 text-lg uppercase tracking-widest">
+            Initiate Route
+        </button>
+    </div>
+
+    <!-- --- System Logic --- -->
+    <script>
+        // Cohesive level mapping of spatial prepositions directly from the Page 63 maps
+        const levels = [
+            {
+                prompt: "Deliver to the restaurant! It is next to the pharmacy.",
+                target: "restaurant",
+                preposition: "next to",
+                x: 83, // percentage coordinates on map board
+                y: 18,
+                scooterAlign: "scaleX(-1)", // flip scooter sprite to face left/right
+                tip: "The pharmacy is on the top right. Find the building <span class='prep-warning'>next to</span> it."
+            },
+            {
+                prompt: "Deliver to the school! It is across from the library.",
+                target: "school",
+                preposition: "across from",
+                x: 57,
+                y: 18,
+                scooterAlign: "scaleX(-1)",
+                tip: "Locate the library on the bottom. Find the building directly <span class='prep-warning'>across from</span> it."
+            },
+            {
+                prompt: "Deliver to the pharmacy! It is between the school and the restaurant.",
+                target: "pharmacy",
+                preposition: "between",
+                x: 83,
+                y: 18,
+                scooterAlign: "scaleX(-1)",
+                tip: "Locate the school and the restaurant. Find the building <span class='prep-warning'>between</span> them."
+            },
+            {
+                prompt: "Deliver to the library! It is between the police station and the supermarket.",
+                target: "library",
+                preposition: "between",
+                x: 55,
+                y: 82,
+                scooterAlign: "scaleX(1)",
+                tip: "Find the building <span class='prep-warning'>between</span> the police station and the supermarket."
+            },
+            {
+                prompt: "Deliver to the police station! It is on Elm Street.",
+                target: "police station",
+                preposition: "on",
+                x: 16,
+                y: 82,
+                scooterAlign: "scaleX(-1)",
+                tip: "Locate Elm Street (the vertical street). Select the building located <span class='prep-warning'>on</span> it."
+            },
+            {
+                prompt: "Deliver to the supermarket! It is next to the bank.",
+                target: "supermarket",
+                preposition: "next to",
+                x: 75,
+                y: 82,
+                scooterAlign: "scaleX(1)",
+                tip: "Locate the bank on the bottom right. Find the building <span class='prep-warning'>next to</span> it."
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+
+        // DOM Elements
+        const mapBoard = document.getElementById('map-board');
+        const deliveryScooter = document.getElementById('scooter');
+        const scooterEmoji = document.getElementById('scooter-emoji');
+        const progressTracker = document.getElementById('progress-tracker');
+        const hudPrompt = document.getElementById('hud-prompt');
+        const hudStatusLabel = document.getElementById('hud-status-label');
+        const promptBar = document.getElementById('prompt-bar');
+        const btnReplay = document.getElementById('btn-replay');
+        const instructionHint = document.getElementById('instruction-hint');
+        const particlesLayer = document.getElementById('particles-layer');
+        const startOverlay = document.getElementById('start-overlay');
+        const btnStart = document.getElementById('btn-start');
+        const endOverlay = document.getElementById('end-overlay');
+
+        // Web Audio Context & TTS Synthesizer
+        let audioCtx = null;
+        const synth = window.speechSynthesis;
+        let dispatcherVoice = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function playEngineSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'triangle';
+            // Accelerating engine whir
+            osc.frequency.setValueAtTime(60, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(180, audioCtx.currentTime + 1.0);
+            osc.frequency.linearRampToValueAtTime(80, audioCtx.currentTime + 1.2);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.1);
+            gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 1.0);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1.2);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 1.2);
+        }
+
+        function playSuccessSound() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C Major
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.08);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.25, startTime + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.3);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.3);
+            });
+        }
+
+        function playErrorBuzz() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.25);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        // --- Core Flow Logic ---
+
+        function initGame() {
+            // Setup voices
+            const populateVoices = () => {
+                const voices = synth.getVoices();
+                dispatcherVoice = voices.find(v => v.lang.startsWith('en-US') && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+            };
+            populateVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = populateVoices;
+            }
+
+            // Bind Events
+            btnStart.addEventListener('click', () => {
+                initAudio();
+                startOverlay.classList.add('hidden');
+                
+                // Set initial scooter position
+                deliveryScooter.style.left = "33%";
+                deliveryScooter.style.top = "50%";
+                
+                loadLevel(currentIndex);
+            });
+
+            btnReplay.addEventListener('click', playDispatchPrompt);
+            
+            // Bind click listeners on buildings
+            document.querySelectorAll('.building-box').forEach(node => {
+                node.addEventListener('click', () => handleBuildingTap(node));
+            });
+        }
+
+        function loadLevel(index) {
+            if (index >= levels.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = levels[index];
+            isAnimating = false;
+
+            // Reset indicators
+            progressTracker.innerText = `ORDER ${index + 1}/${levels.length}`;
+            promptBar.className = "absolute left-0 top-0 w-1 h-full bg-sky-500";
+            hudStatusLabel.innerText = "Dispatch Directive";
+            btnReplay.disabled = false;
+
+            // Clear target locked styles
+            document.querySelectorAll('.building-box').forEach(node => {
+                node.className = 'building-box p-2 flex flex-col items-center justify-center text-center';
+                
+                // Specific sizing overrides back to initial styles
+                if (node.id === 'build-laundromat' || node.id === 'build-police') {
+                    node.classList.add('w-[25%]', 'h-[16%]');
+                } else if (node.id === 'build-school' || node.id === 'build-pharmacy') {
+                    node.classList.add('w-[22%]', 'h-[16%]');
+                } else if (node.id === 'build-library' || node.id === 'build-supermarket') {
+                    node.classList.add('w-[18%]', 'h-[16%]');
+                } else if (node.id === 'build-bank') {
+                    node.classList.add('w-[14%]', 'h-[16%]');
+                }
+            });
+
+            playDispatchPrompt();
+        }
+
+        function playDispatchPrompt() {
+            if (synth.speaking || isAnimating) return;
+            initAudio();
+
+            const data = levels[currentIndex];
+            const utterance = new SpeechSynthesisUtterance(data.prompt);
+            if (dispatcherVoice) utterance.voice = dispatcherVoice;
+            utterance.rate = 0.95;
+
+            utterance.onstart = () => {
+                hudPrompt.innerText = "Transmitting dispatch coordinates...";
+                hudPrompt.style.opacity = "0.5";
+            };
+
+            utterance.onend = () => {
+                // Highlight keywords
+                const highlightedPrompt = data.prompt.replace(data.preposition, `<span class="text-sky-400 font-bold">${data.preposition}</span>`);
+                hudPrompt.innerHTML = `"${highlightedPrompt}"`;
+                hudPrompt.style.opacity = "1";
+            };
+
+            synth.speak(utterance);
+        }
+
+        function handleBuildingTap(nodeEl) {
+            if (isAnimating) return;
+            
+            const selectedKey = nodeEl.dataset.key;
+            const data = levels[currentIndex];
+
+            isAnimating = true;
+            btnReplay.disabled = true;
+
+            if (selectedKey === data.target) {
+                // CORRECT SELECTION
+                playEngineSound();
+                
+                // Animate scooter to building coordinates
+                deliveryScooter.style.left = `${data.x}%`;
+                deliveryScooter.style.top = `${data.y}%`;
+                scooterEmoji.className = `text-2xl relative z-10 text-center transition-transform duration-300 ${data.scooterAlign}`;
+
+                // Arrived at destination
+                setTimeout(() => {
+                    playSuccessSound();
+                    
+                    // Trigger correct state visual on building
+                    nodeEl.classList.add('correct-match');
+                    
+                    // Sparkle particles burst
+                    createBurst(nodeEl.getBoundingClientRect());
+
+                    hudStatusLabel.innerText = "Delivery Complete";
+                    promptBar.className = "absolute left-0 top-0 w-1 h-full bg-green-500";
+                    hudPrompt.innerHTML = `Delivered! <span class="text-green-400 font-bold">"${data.target.toUpperCase()}"</span> reached successfully.`;
+
+                    setTimeout(() => {
+                        // Reset scooter to central pizza depot instantly
+                        deliveryScooter.style.left = "33%";
+                        deliveryScooter.style.top = "50%";
+                        scooterEmoji.className = "text-2xl relative z-10 text-center transition-transform duration-300 scaleX(1)";
+                        
+                        currentIndex++;
+                        loadLevel(currentIndex);
+                    }, 1800);
+
+                }, 1200); // Wait for drive transition
+
+            } else {
+                // INCORRECT SELECTION
+                playErrorBuzz();
+                
+                // Shake screen/map-board and show hint
+                mapBoard.classList.add('shake-error');
+                nodeEl.classList.add('shake-error');
+
+                // Generate flash preposition warning in the HUD
+                promptBar.className = "absolute left-0 top-0 w-1 h-full bg-red-500";
+                hudStatusLabel.innerText = "Navigation Mismatch";
+                hudPrompt.innerHTML = data.tip;
+
+                setTimeout(() => {
+                    mapBoard.classList.remove('shake-error');
+                    nodeEl.classList.remove('shake-error');
+                    isAnimating = false;
+                    btnReplay.disabled = false;
+                }, 1000);
+            }
+        }
+
+        function createBurst(rect) {
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 20; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'spark';
+                spark.style.left = `${cx}px`;
+                spark.style.top = `${cy}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 40 + Math.random() * 80;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                spark.style.setProperty('--tx', `${tx}px`);
+                spark.style.setProperty('--ty', `${ty}px`);
+                
+                spark.style.backgroundColor = Math.random() > 0.5 ? '#10b981' : '#34d399'; // emerald / green
+                spark.style.animation = `burst 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                particlesLayer.appendChild(spark);
+                setTimeout(() => spark.remove(), 600);
+            }
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+        }
+
+        // Boot Setup
+        window.onload = () => {
+            const startBtn = document.createElement('button');
+            startBtn.className = "fixed inset-0 w-full h-full bg-slate-950 z-[100] flex flex-col items-center justify-center text-white font-display text-2xl tracking-widest";
+            startBtn.innerHTML = "<span class='mb-6 text-7xl bg-slate-800 rounded-full p-6 shadow-[0_0_30px_rgba(14,165,233,0.5)]'>🍕</span><span class='bg-sky-600 px-8 py-4 rounded-full shadow-lg'>START WORK SHIFT</span>";
+            startBtn.onclick = () => {
+                startBtn.remove();
+                initAudio();
+                let dummy = new SpeechSynthesisUtterance('');
+                synth.speak(dummy);
+                initGame();
+            };
+            document.body.appendChild(startBtn);
+        };
+
+    </script>
+</body>
+</html>
